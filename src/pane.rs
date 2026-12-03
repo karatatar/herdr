@@ -2526,7 +2526,14 @@ impl PaneRuntime {
         let pane_terminal = GhosttyPaneTerminal::new(terminal, response_tx.clone())?;
         pane_terminal.apply_host_terminal_theme(host_terminal_theme);
         let _ = pane_terminal.apply_host_terminal_appearance(host_terminal_appearance);
+        let seeded_title = terminal_title.is_some();
         pane_terminal.seed_terminal_title(terminal_title);
+        if seeded_title {
+            // The runtime keeps the imported OSC title, but app-level terminal state
+            // only syncs on title changes. Queue one sync so pane lists, sidebar
+            // title tokens and tab labels show the title right after handoff.
+            render_dirty.request_terminal_title(pane_id);
+        }
         if let Some(input_state) = input_state {
             pane_terminal.seed_handoff_input_state(input_state);
         }
