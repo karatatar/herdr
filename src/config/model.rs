@@ -992,6 +992,11 @@ pub struct UiConfig {
     pub pane_gaps: bool,
     /// Show agent labels in split pane borders when no manual pane label is set. Default: false.
     pub show_agent_labels_on_pane_borders: bool,
+    /// Label auto-named tabs with the agent-set terminal title instead of only the
+    /// tab position. Manual tab names always win. Default: false.
+    pub tab_label_from_agent_title: bool,
+    /// Maximum display width (columns) of the agent title in a tab label. Default: 24.
+    pub tab_agent_title_max_width: u16,
     /// Hide the tab row when the workspace has one tab. Default: false.
     pub hide_tab_bar_when_single_tab: bool,
     /// Desktop tab row placement. Default: top.
@@ -1232,6 +1237,8 @@ impl Default for UiConfig {
             pane_scrollbars: true,
             pane_gaps: true,
             show_agent_labels_on_pane_borders: false,
+            tab_label_from_agent_title: false,
+            tab_agent_title_max_width: 24,
             hide_tab_bar_when_single_tab: false,
             tab_bar_position: TabBarPositionConfig::Top,
             tab_bar_right: Vec::new(),
@@ -1249,6 +1256,12 @@ impl Default for UiConfig {
 }
 
 impl UiConfig {
+    /// Width budget for agent titles in auto tab labels, or `None` when disabled.
+    pub(crate) fn tab_agent_title_max_width(&self) -> Option<usize> {
+        (self.tab_label_from_agent_title && self.tab_agent_title_max_width > 0)
+            .then_some(usize::from(self.tab_agent_title_max_width))
+    }
+
     pub fn mouse_scroll_lines(&self) -> usize {
         self.mouse_scroll_lines
             .map(NonZeroUsize::get)

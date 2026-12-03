@@ -95,7 +95,11 @@ impl App {
                         self.state
                             .workspaces
                             .get(workspace_index)?
-                            .tab_display_name(tab_index)
+                            .tab_display_name_with_agent_title(
+                                tab_index,
+                                &self.state.terminals,
+                                self.state.tab_agent_title_max_width,
+                            )
                     }) {
                         title.push_str(&name);
                     }

@@ -11,6 +11,10 @@ pub(crate) struct TerminalTitleChanges {
 
 impl App {
     pub(crate) fn terminal_title_sidebar_changed(&self, changes: &TerminalTitleChanges) -> bool {
+        // Auto tab labels can embed agent titles, so the tab bar needs a refresh too.
+        if changes.stripped_changed && self.state.tab_agent_title_max_width.is_some() {
+            return true;
+        }
         let config = &self.state.sidebar_agents;
         std::iter::once(&config.rows)
             .chain(config.rows_by_agent.values())

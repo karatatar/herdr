@@ -448,6 +448,41 @@ impl Workspace {
         )
     }
 
+    /// Tab label that, for auto-named tabs, appends the title set by the agent
+    /// running in the tab (focused pane first, then the root pane) as
+    /// `"<position> <title>"`. Manual names always win; tabs without an agent
+    /// title keep the plain position. `max_width: None` disables agent titles.
+    pub(crate) fn tab_display_name_with_agent_title(
+        &self,
+        tab_idx: usize,
+        terminals: &HashMap<TerminalId, TerminalState>,
+        max_width: Option<usize>,
+    ) -> Option<String> {
+        let tab = self.tabs.get(tab_idx)?;
+        if let Some(name) = &tab.custom_name {
+            return Some(name.clone());
+        }
+        let position = (tab_idx + 1).to_string();
+        let Some(max_width) = max_width else {
+            return Some(position);
+        };
+        let title = [tab.layout.focused(), tab.root_pane]
+            .into_iter()
+            .filter_map(|pane_id| tab.terminal_id(pane_id))
+            .filter_map(|terminal_id| terminals.get(terminal_id))
+            .filter(|terminal| terminal.effective_agent_label().is_some())
+            .find_map(|terminal| {
+                terminal
+                    .terminal_title_stripped()
+                    .map(|title| title.trim().to_string())
+                    .filter(|title| !title.is_empty())
+            });
+        Some(match title {
+            Some(title) => format!("{position} {}", crate::ui::truncate_end(&title, max_width)),
+            None => position,
+        })
+    }
+
     pub fn switch_tab(&mut self, idx: usize) {
         if idx < self.tabs.len() {
             self.active_tab = idx;
@@ -1427,6 +1462,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::detect::Agent;
 
     #[test]
     fn generated_workspace_ids_are_short_base32_handles() {
@@ -1622,6 +1658,49 @@ mod tests {
 
         assert_eq!(ws.display_name_from_terminals(&terminals), "repo");
         assert_eq!(ws.display_name(), "workspace");
+    }
+
+    #[test]
+    fn auto_tab_label_uses_agent_title_but_manual_name_wins() {
+        let mut ws = Workspace::test_new("test");
+        let agent_idx = ws.test_add_tab(None);
+        let manual_idx = ws.test_add_tab(Some("claude-bigm"));
+        let mut terminals = HashMap::new();
+        for (tab_idx, agent, title) in [
+            (0, None, "zsh in repo"),
+            (
+                agent_idx,
+                Some(Agent::Claude),
+                "✳ Üye İBRAHİM POLAT (97924) işlem logları",
+            ),
+            (manual_idx, Some(Agent::Claude), "✳ ignored"),
+        ] {
+            let tab = &ws.tabs[tab_idx];
+            let terminal_id = tab.terminal_id(tab.root_pane).unwrap().clone();
+            let mut terminal = TerminalState::new(terminal_id.clone(), PathBuf::from("/repo"));
+            terminal.detected_agent = agent;
+            terminal.set_terminal_title(Some(title.into()));
+            terminals.insert(terminal_id, terminal);
+        }
+        let labels = |max_width| {
+            (0..ws.tabs.len())
+                .map(|tab_idx| {
+                    ws.tab_display_name_with_agent_title(tab_idx, &terminals, max_width)
+                        .unwrap()
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(labels(None), vec!["1", "2", "claude-bigm"]);
+        assert_eq!(labels(Some(12)), vec!["1", "2 Üye İBRAHİM…", "claude-bigm"]);
+        assert_eq!(
+            labels(Some(80)),
+            vec![
+                "1",
+                "2 Üye İBRAHİM POLAT (97924) işlem logları",
+                "claude-bigm"
+            ]
+        );
     }
 
     #[test]
